@@ -135,7 +135,10 @@ impl Parser {
                 Event::Layer(name) => {
                     let color = Color::Index(layer_color);
                     layer_color = if layer_color >= 7 { 1 } else { layer_color + 1 };
-                    self.drawing.layers.push(Layer { name, color, ..Layer::default() });
+                    // The new drawing already has layers of its own (Defpoints): one name, one record.
+                    if self.drawing.layer(&name).is_none() {
+                        self.drawing.layers.push(Layer { color, ..Layer::new(&name) });
+                    }
                     Ok(())
                 }
                 Event::Shape(shape) => self.map_shape(shape),
@@ -312,6 +315,15 @@ impl Parser {
         let mut cur = m.apply(sp.start);
 
         for seg in &sp.segs {
+            // SVG 1.1 (F.6.2) draws an arc with a zero radius as a straight line to its end point.
+            let line;
+            let seg = match seg {
+                Seg::Arc { rx, ry, end, .. } if *rx == 0.0 || *ry == 0.0 => {
+                    line = Seg::Line(*end);
+                    &line
+                }
+                _ => seg,
+            };
             match seg {
                 Seg::Line(p) => {
                     self.flush_ctrl(&mut ctrl)?;
